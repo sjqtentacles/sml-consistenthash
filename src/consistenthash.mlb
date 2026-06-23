@@ -1,0 +1,10 @@
+(* MLB for the sml-consistenthash library: the vendored sml-codec sources plus
+ * the consistent-hashing ring sources. Consumers reference this file.
+ *
+ * The dependency .mlb file is brought in WITHOUT a `local` wrapper so that
+ * consumers (the test suite, examples) can name `Crc32` (and the rest of
+ * sml-codec) alongside `ConsistentHash`. *)
+$(SML_LIB)/basis/basis.mlb
+../lib/github.com/sjqtentacles/sml-codec/sources.mlb
+consistenthash.sig
+consistenthash.sml

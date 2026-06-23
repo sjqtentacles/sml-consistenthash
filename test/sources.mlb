@@ -1,0 +1,14 @@
+(* Test executable basis: the consistenthash library (which pulls in the
+   vendored sml-codec) plus the harness, helpers, and per-feature suites. *)
+$(SML_LIB)/basis/basis.mlb
+
+../src/consistenthash.mlb
+
+harness.sml
+support.sml
+test_membership.sml
+test_determinism.sml
+test_consistency.sml
+test_balance.sml
+entry.sml
+main.sml
