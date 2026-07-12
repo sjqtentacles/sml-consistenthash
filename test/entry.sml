@@ -6,6 +6,7 @@ fun runAllSuites () =
   ; DeterminismTests.run ()
   ; ConsistencyTests.run ()
   ; BalanceTests.run ()
+  ; PropertyTests.run ()
   ; Harness.run () )
 
 fun main () =

@@ -1,6 +1,19 @@
 (* Test executable basis: the consistenthash library (which pulls in the
-   vendored sml-codec) plus the harness, helpers, and per-feature suites. *)
+   vendored sml-codec) plus the harness, helpers, and per-feature suites.
+
+   sml-check is a TEST-only dependency: the library itself does not depend on
+   it, and only test_properties.sml needs it. Include order for the flat
+   Poly/ML `use` model (tools/polybuild): sml-prng -> sml-test (check.sig
+   references Test.test in its toTest bridge) -> sml-check -> our own
+   Harness -> the library under test -> the suites + entry/main shims. *)
 $(SML_LIB)/basis/basis.mlb
+
+../lib/github.com/sjqtentacles/sml-prng/prng.sig
+../lib/github.com/sjqtentacles/sml-prng/prng.sml
+../lib/github.com/sjqtentacles/sml-test/test.sig
+../lib/github.com/sjqtentacles/sml-test/test.sml
+../lib/github.com/sjqtentacles/sml-check/check.sig
+../lib/github.com/sjqtentacles/sml-check/check.sml
 
 ../src/consistenthash.mlb
 
@@ -10,5 +23,6 @@ test_membership.sml
 test_determinism.sml
 test_consistency.sml
 test_balance.sml
+test_properties.sml
 entry.sml
 main.sml
