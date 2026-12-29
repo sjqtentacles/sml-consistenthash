@@ -4,7 +4,8 @@ A consistent-hashing ring with virtual nodes, in pure Standard ML — distribute
 keys across a changing set of nodes so that adding or removing a node remaps
 only a small fraction (~1/N) of the keyspace instead of reshuffling everything.
 Ring positions are deterministic CRC-32 hashes from
-[`sml-codec`](https://github.com/sjqtentacles/sml-codec) (vendored), so the
+[`sml-codec`](https://github.com/sjqtentacles/sml-codec) (vendored), passed
+through a bit-mixing finaliser, so the
 mapping is reproducible, byte-identically under both [MLton](http://mlton.org/)
 and [Poly/ML](https://www.polyml.org/).
 
@@ -12,7 +13,7 @@ and [Poly/ML](https://www.polyml.org/).
 
 ## Status
 
-- 32 assertions, green on MLton and Poly/ML.
+- 38 assertions, green on MLton and Poly/ML.
 - Basis-library + vendored `sml-codec` only; deterministic across compilers.
 - Vendors `sml-codec` (Layout B) under
   `lib/github.com/sjqtentacles/sml-codec/`, so the repo builds standalone.
@@ -63,13 +64,13 @@ val ring =
   in r3 end
 
 (* which node owns a key? *)
-val owner = ConsistentHash.getNode ring "user-42"   (* SOME "cache-a" *)
+val owner = ConsistentHash.getNode ring "user-42"   (* SOME "cache-c" *)
 
 (* the node roster, always sorted *)
 val ns = ConsistentHash.nodes ring                  (* ["cache-a","cache-b","cache-c"] *)
 
 (* two distinct nodes for replication *)
-val replicas = ConsistentHash.getN ring "user-42" 2 (* ["cache-a","cache-c"] *)
+val replicas = ConsistentHash.getN ring "user-42" 2 (* ["cache-c","cache-a"] *)
 
 (* removing a node only reassigns that node's keys *)
 val smaller = ConsistentHash.removeNode ring "cache-b"
@@ -96,8 +97,11 @@ replication. `make` clamps a nonpositive `replicas` up to 1.
 ### Conventions
 
 - **Ring placement.** Each physical node `name` is placed at `replicas` ring
-  points, one per virtual node, at positions `Crc32.crc (name ^ "#" ^ i)` for
-  `i` in `0 .. replicas-1`. A key `k` is placed at `Crc32.crc k` and owned by
+  points, one per virtual node, at positions `mix (Crc32.crc (name ^ "#" ^ i))`
+  for `i` in `0 .. replicas-1`, where `mix` is MurmurHash3's 32-bit finaliser
+  `fmix32`. (CRC-32 is linear, so without it the points of equal-length names
+  would mirror each other and more replicas would not improve the balance.) A
+  key `k` is placed at `mix (Crc32.crc k)` and owned by
   the first ring point at or clockwise after that position (wrapping past the
   top of the ring back to the smallest point).
 - **Determinism.** The ring is rebuilt from the sorted, distinct node roster on
@@ -121,7 +125,7 @@ make example     # build + run examples/demo.sml
 make clean
 ```
 
-Both compilers run the same strict-TDD suite (32 assertions), all exact
+Both compilers run the same strict-TDD suite (38 assertions), all exact
 integer/string comparisons:
 
 - **membership** — `getNode` is `NONE` on an empty ring and `SOME` once a node
@@ -138,7 +142,8 @@ integer/string comparisons:
   key exactly where it was;
 - **balance** — every key is always owned by some node, and a high
   virtual-node count gives a spread no worse than a single-replica ring, with no
-  node owning more than 2x its fair share over 5000 keys.
+  node owning more than 2x its fair share over 5000 keys; four equal-length
+  names at 1000 replicas own shares within 15% of each other.
 
 ## Vendoring
 
@@ -168,22 +173,22 @@ Ring of 4 nodes, 150 virtual nodes each, on top of sml-codec CRC-32.
 Distributing 10000 keys.
 
 Load per node (keys owned):
-  cache-a  2904 keys
-  cache-b  2378 keys
-  cache-c  2088 keys
-  cache-d  2630 keys
+  cache-a  2847 keys
+  cache-b  2329 keys
+  cache-c  2276 keys
+  cache-d  2548 keys
 
 Sample lookups:
-  user-1 -> cache-a
-  user-42 -> cache-a
-  user-999 -> cache-d
+  user-1 -> cache-d
+  user-42 -> cache-c
+  user-999 -> cache-c
 
 Replication (getN k 2):
-  user-1 -> [cache-a, cache-c]
-  user-42 -> [cache-a, cache-c]
+  user-1 -> [cache-d, cache-b]
+  user-42 -> [cache-c, cache-d]
 
-Add cache-e: 2185 of 10000 keys moved (21.8%).
-Remove cache-b: 1563 of 10000 keys moved (15.6%).
+Add cache-e: 1984 of 10000 keys moved (19.8%).
+Remove cache-b: 1966 of 10000 keys moved (19.6%).
 
 ===============================================================
 ```

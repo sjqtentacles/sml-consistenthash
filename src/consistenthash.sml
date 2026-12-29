@@ -15,8 +15,20 @@ struct
     , ring     : (Word32.word * string) list  (* sorted ascending by position *)
     }
 
-  (* Hash a string to a ring position via the vendored CRC-32. *)
-  fun hashPos (s : string) : Word32.word = Crc32.crc s
+  (* MurmurHash3's 32-bit finaliser (fmix32), a bijection on Word32. *)
+  fun fmix32 (h : Word32.word) : Word32.word =
+    let
+      fun xorShift (x, k) = Word32.xorb (x, Word32.>> (x, k))
+      val h = xorShift (h, 0w16) * 0wx85EBCA6B
+      val h = xorShift (h, 0w13) * 0wxC2B2AE35
+    in
+      xorShift (h, 0w16)
+    end
+
+  (* Hash a string to a ring position: the vendored CRC-32, then fmix32. CRC-32
+     alone is linear, so the points of two equal-length node names would differ
+     by one constant XOR and extra replicas would not even out the shares. *)
+  fun hashPos (s : string) : Word32.word = fmix32 (Crc32.crc s)
 
   (* The virtual-node key for replica `i` of physical node `name`. ASCII '#'
      and '-' only; deterministic across compilers. *)

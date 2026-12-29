@@ -3,7 +3,8 @@
    A consistent-hashing ring with virtual nodes, in pure Standard ML, layered
    on top of the vendored `sml-codec` library: physical nodes are placed at
    many points around a fixed-size ring of 32-bit positions (CRC-32 of
-   "node#replica" strings, via `Crc32.crc`), and a key is owned by the first
+   "node#replica" strings, via `Crc32.crc`, passed through MurmurHash3's
+   `fmix32` finaliser), and a key is owned by the first
    ring point clockwise from the key's own hash.
 
    The whole structure is deterministic and behaves identically under MLton and
