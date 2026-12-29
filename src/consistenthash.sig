@@ -3,8 +3,7 @@
    A consistent-hashing ring with virtual nodes, in pure Standard ML, layered
    on top of the vendored `sml-codec` library: physical nodes are placed at
    many points around a fixed-size ring of 32-bit positions (CRC-32 of
-   "node#replica" strings, via `Crc32.crc`, passed through MurmurHash3's
-   `fmix32` finaliser), and a key is owned by the first
+   "node#replica" strings, via `Crc32.crc`), and a key is owned by the first
    ring point clockwise from the key's own hash.
 
    The whole structure is deterministic and behaves identically under MLton and
@@ -26,9 +25,17 @@ sig
   type t
 
   (* `make { replicas }` is an empty ring whose every physical node will be
-     placed at `replicas` points around the ring (more replicas => more even
-     balance). A nonpositive `replicas` is clamped up to 1. *)
+     placed at `replicas` points around the ring. A nonpositive `replicas` is
+     clamped up to 1. Positions are the bare CRC-32, whose linearity makes the
+     points of similar node names move together: more replicas help only up to a
+     point, and shares can stay tens of percent apart however many there are. *)
   val make : { replicas : int } -> t
+
+  (* `makeMixed { replicas }` is `make` with every position (points and keys)
+     passed through MurmurHash3's `fmix32` finaliser: more replicas => more even
+     balance. Prefer it for a new ring. It gives keys different owners from
+     `make`, so everyone sharing a ring must build it the same way. *)
+  val makeMixed : { replicas : int } -> t
 
   (* `addNode ring name` returns a ring with `name` added (idempotent: adding a
      name already present returns an equivalent ring). *)
