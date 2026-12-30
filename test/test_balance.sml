@@ -54,6 +54,19 @@ struct
                  (true, hiMax < ideal * 2)
       val () = Harness.checkBool "every node owns at least some keys (high replicas)"
                  (true, hiMin > 0)
+
+      (* Four names of equal length: under the bare CRC-32 of `make` their points
+         are XOR translates of each other and the shares never even out. *)
+      val () = Harness.section "balance: equal-length names even out with makeMixed"
+      val names = ["cache-a", "cache-b", "cache-c", "cache-d"]
+      val ch = List.foldl (fn (n, c) => CH.addNode c n)
+                 (CH.makeMixed { replicas = 1000 }) names
+      val users = List.tabulate (10000, fn i => "user-" ^ Int.toString i)
+      val counts = List.map (fn n => Support.ownedBy ch n users) names
+      val mx = List.foldl Int.max 0 counts
+      val mn = List.foldl Int.min (hd counts) counts
+      val () = Harness.checkBool "1000 replicas: max/min share below 1.15"
+                 (true, mx * 100 < mn * 115)
     in
       ()
     end

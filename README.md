@@ -12,7 +12,7 @@ and [Poly/ML](https://www.polyml.org/).
 
 ## Status
 
-- 32 assertions, green on MLton and Poly/ML.
+- 46 assertions, green on MLton and Poly/ML.
 - Basis-library + vendored `sml-codec` only; deterministic across compilers.
 - Vendors `sml-codec` (Layout B) under
   `lib/github.com/sjqtentacles/sml-codec/`, so the repo builds standalone.
@@ -81,6 +81,7 @@ val smaller = ConsistentHash.removeNode ring "cache-b"
 type t
 
 val make       : { replicas : int } -> t          (* replicas = virtual nodes per node *)
+val makeMixed  : { replicas : int } -> t          (* same, evenly balanced; prefer for new rings *)
 val addNode    : t -> string -> t                  (* idempotent *)
 val removeNode : t -> string -> t                  (* no-op if absent *)
 val getNode    : t -> string -> string option      (* owner, NONE if ring empty *)
@@ -91,7 +92,7 @@ val getN       : t -> string -> int -> string list (* up to N distinct owners *)
 `getNode ring key` returns the first node clockwise from `key`'s hash on the
 ring, or `NONE` when the ring has no nodes. `getN ring key n` walks clockwise
 collecting `n` *distinct* physical nodes (capped at the number of nodes), for
-replication. `make` clamps a nonpositive `replicas` up to 1.
+replication. `make` and `makeMixed` clamp a nonpositive `replicas` up to 1.
 
 ### Conventions
 
@@ -99,14 +100,21 @@ replication. `make` clamps a nonpositive `replicas` up to 1.
   points, one per virtual node, at positions `Crc32.crc (name ^ "#" ^ i)` for
   `i` in `0 .. replicas-1`. A key `k` is placed at `Crc32.crc k` and owned by
   the first ring point at or clockwise after that position (wrapping past the
-  top of the ring back to the smallest point).
+  top of the ring back to the smallest point). A ring from `makeMixed` passes
+  every position, of points and keys alike, through MurmurHash3's 32-bit
+  finaliser `fmix32` first.
 - **Determinism.** The ring is rebuilt from the sorted, distinct node roster on
   every membership change, and positions are sorted by `(Word32` position`,
   node name`)`, so ownership never depends on insertion order. Re-adding an
   existing node is a no-op; removing an absent node is a no-op.
 - **Virtual nodes.** More `replicas` spreads each physical node across more ring
   points, smoothing the keyspace each node owns (better balance) at the cost of
-  a larger ring.
+  a larger ring. With `make` this stops helping early: CRC-32 is linear, so the
+  points of similar names (`node1`, `node2`) move together, and shares stay
+  uneven at any replica count. `makeMixed` has no such limit. For 10,000 keys on
+  `cache-a` .. `cache-d` at 1000 replicas, `make` gives 2952/2261/2419/2368 and
+  `makeMixed` stays within 15%. The two assign keys differently, so changing an
+  existing ring from one to the other moves most keys.
 - **Portability.** Positions stay in `Word/Word32`; the ring is sorted with a
   Basis-only insertion sort (no `ListMergeSort`); only ASCII `-` and `#` appear
   in generated strings.
@@ -121,7 +129,7 @@ make example     # build + run examples/demo.sml
 make clean
 ```
 
-Both compilers run the same strict-TDD suite (32 assertions), all exact
+Both compilers run the same strict-TDD suite (46 assertions), all exact
 integer/string comparisons:
 
 - **membership** — `getNode` is `NONE` on an empty ring and `SOME` once a node
@@ -138,7 +146,10 @@ integer/string comparisons:
   key exactly where it was;
 - **balance** — every key is always owned by some node, and a high
   virtual-node count gives a spread no worse than a single-replica ring, with no
-  node owning more than 2x its fair share over 5000 keys.
+  node owning more than 2x its fair share over 5000 keys; with `makeMixed`, four
+  equal-length names at 1000 replicas own shares within 15% of each other;
+- **stable placement** — the owners `make` gives to sample keys are pinned, so an
+  upgrade cannot silently move keys.
 
 ## Vendoring
 
